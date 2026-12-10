@@ -1,7 +1,11 @@
 """Tests for the rule engine."""
+import copy
+
 import pandas as pd
+import pytest
 
 from src.features.engineer import build_features
+from src.config import load_rules
 from src.rules.engine import apply_rules
 
 
@@ -49,3 +53,22 @@ def test_rule_score_is_normalized():
     df = build_features(_toy_claims())
     flagged = apply_rules(df)
     assert flagged["rule_score"].between(0, 1).all()
+
+
+def test_zero_rule_weights_fail_loudly():
+    # All-zero weights used to divide by zero: every rule_score was NaN
+    # and no claim could ever flag, with no error anywhere.
+    cfg = copy.deepcopy(load_rules())
+    for rule in cfg["rules"].values():
+        rule["weight"] = 0
+    with pytest.raises(ValueError, match="weight must be a positive number"):
+        apply_rules(build_features(_toy_claims()), cfg)
+
+
+def test_negative_rule_weight_fails_loudly():
+    # A negative weight pushed rule_score below 0, breaking the
+    # documented 0..1 normalization the hybrid scorer relies on.
+    cfg = copy.deepcopy(load_rules())
+    cfg["rules"]["imaging_overutilization"]["weight"] = -3.0
+    with pytest.raises(ValueError, match="imaging_overutilization"):
+        apply_rules(build_features(_toy_claims()), cfg)

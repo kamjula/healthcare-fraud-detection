@@ -6,6 +6,8 @@ hybrid scorer alongside the ML probability.
 """
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 from src.config import load_rules
@@ -19,6 +21,16 @@ def apply_rules(df: pd.DataFrame, rules_cfg: dict | None = None) -> pd.DataFrame
     """
     cfg = rules_cfg or load_rules()
     rules = cfg["rules"]
+    # Weights are meant to be tuned in the YAML, so a typo there should
+    # fail loudly here: all-zero weights divide by zero and every
+    # rule_score comes out NaN (nothing ever flags), and a negative
+    # weight pushes scores below 0, breaking the 0..1 normalization.
+    for name, rule in rules.items():
+        w = rule["weight"]
+        if isinstance(w, bool) or not isinstance(w, (int, float)) \
+                or not math.isfinite(w) or w <= 0:
+            raise ValueError(
+                f"rule {name!r} weight must be a positive number, got {w!r}")
     df = df.copy()
     weights: dict[str, float] = {}
     flag_cols: list[str] = []
