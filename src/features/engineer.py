@@ -18,7 +18,13 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     """Return a copy of df with engineered feature columns added."""
     df = df.copy()
     df["is_imaging"] = is_imaging(df["cpt_code"]).astype(int)
-    df["billed_to_paid"] = df["billed_amount"] / df["paid_amount"].clip(lower=1)
+    # Ratio only means something when something was paid. A denied claim
+    # (paid 0) would otherwise read as billed_to_paid == billed_amount and
+    # drag the provider average up; the SQL side already excludes those
+    # with NULLIF(paid_amount, 0).
+    df["billed_to_paid"] = (
+        df["billed_amount"] / df["paid_amount"].clip(lower=1)
+    ).where(df["paid_amount"] > 0)
 
     # CPT-level benchmark: how does this claim compare to its code's median?
     cpt_median = df.groupby("cpt_code")["billed_amount"].transform("median")

@@ -32,8 +32,12 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
     # Drop rows that cannot be scored.
     before = len(df)
     df = df.dropna(subset=["claim_id", "provider_id", "cpt_code",
-                           "billed_amount", "claim_date"])
+                           "billed_amount", "paid_amount", "claim_date"])
     df = df[df["billed_amount"] > 0]
+    # The SQL schema has paid_amount NOT NULL CHECK (paid_amount >= 0);
+    # a negative paid amount is bad data, not a scorable claim. Zero is
+    # fine -- that is a denied claim.
+    df = df[df["paid_amount"] >= 0]
     df["units"] = df["units"].fillna(1).clip(lower=1).astype(int)
 
     dropped = before - len(df)
