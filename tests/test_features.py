@@ -38,3 +38,28 @@ def test_prepare_drops_nonpositive_billed():
     df = _minimal_df()
     df.loc[0, "billed_amount"] = 0
     assert len(prepare(df)) == 0
+
+
+def test_prepare_drops_negative_or_missing_paid():
+    for paid in (-50.0, None):
+        df = _minimal_df()
+        df.loc[0, "paid_amount"] = paid
+        assert len(prepare(df)) == 0
+
+
+def test_prepare_keeps_zero_paid_denied_claim():
+    df = _minimal_df()
+    df.loc[0, "paid_amount"] = 0.0
+    assert len(prepare(df)) == 1
+
+
+def test_denied_claim_has_no_billed_to_paid_ratio():
+    # One normal claim (800/300) and one denied claim (paid 0) from the
+    # same provider: the denied one must not read as an 800x ratio or
+    # pull the provider average up.
+    df = pd.concat([_minimal_df(), _minimal_df()], ignore_index=True)
+    df.loc[1, "claim_id"] = "C2"
+    df.loc[1, "paid_amount"] = 0.0
+    feats = build_features(prepare(df))
+    assert pd.isna(feats.loc[1, "billed_to_paid"])
+    assert feats.loc[0, "provider_avg_billed_to_paid"] == 800.0 / 300.0
