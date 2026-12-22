@@ -21,8 +21,22 @@ def train(df: pd.DataFrame, label_col: str = "is_fraud",
     if label_col not in df.columns:
         raise ValueError(f"Training requires a '{label_col}' label column.")
 
+    # The holdout is 25% and ROC-AUC needs both classes in it, so each
+    # class needs at least 4 rows. Without this, a one-class label set
+    # "trained" fine, reported roc_auc=nan, and saved a model whose
+    # predict_proba has no fraud column for the scorer to read.
+    labels = pd.to_numeric(df[label_col], errors="coerce")
+    if labels.isna().any() or not labels.isin([0, 1]).all():
+        raise ValueError(f"'{label_col}' labels must be 0 or 1, with none missing.")
+    counts = labels.value_counts()
+    if counts.get(0, 0) < 4 or counts.get(1, 0) < 4:
+        raise ValueError(
+            "Training needs at least 4 rows of each class "
+            f"(got {int(counts.get(0, 0))} not-fraud, "
+            f"{int(counts.get(1, 0))} fraud).")
+
     X = df[FEATURE_COLUMNS]
-    y = df[label_col].astype(int)
+    y = labels.astype(int)
 
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.25, stratify=y, random_state=random_state)
