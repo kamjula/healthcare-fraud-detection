@@ -20,6 +20,12 @@ def investigate(claim_id: str, scored_path: str | None = None) -> dict:
     row = df.loc[df["claim_id"] == claim_id]
     if row.empty:
         raise ValueError(f"Claim {claim_id} not found in {path}")
+    if len(row) > 1:
+        # Picking the first row would report one claim's score while the
+        # provider context mixes in the rest. Say so instead.
+        raise ValueError(
+            f"Claim {claim_id} appears {len(row)} times in {path}; "
+            "expected one row per claim")
     claim = row.iloc[0]
 
     provider_claims = df.loc[df["provider_id"] == claim["provider_id"]]
