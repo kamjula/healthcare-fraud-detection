@@ -7,6 +7,7 @@ duplicate billing, excessive units).
 from __future__ import annotations
 
 import argparse
+import math
 
 import numpy as np
 import pandas as pd
@@ -38,8 +39,18 @@ def _base_amount(cpt: int, rng: np.random.Generator) -> float:
 
 def generate(n_providers: int = 200, fraud_rate: float = 0.08,
              seed: int = 42) -> pd.DataFrame:
+    # A rate of 0 should mean a clean dataset, not one fraud provider.
+    # Rates outside 0..1 (and a non-positive provider count) used to fail
+    # inside numpy with errors that never named the bad argument.
+    if isinstance(n_providers, bool) or not isinstance(n_providers, int) \
+            or n_providers < 1:
+        raise ValueError(
+            f"n_providers must be a positive integer, got {n_providers!r}")
+    if not math.isfinite(fraud_rate) or not 0 <= fraud_rate <= 1:
+        raise ValueError(
+            f"fraud_rate must be between 0 and 1, got {fraud_rate!r}")
     rng = np.random.default_rng(seed)
-    n_fraud = max(1, int(n_providers * fraud_rate))
+    n_fraud = 0 if fraud_rate == 0 else max(1, int(n_providers * fraud_rate))
     fraud_providers = set(rng.choice(n_providers, size=n_fraud, replace=False))
 
     rows = []
